@@ -213,9 +213,23 @@ function scheduleShutdown(minutes) {
   }
 
   const seconds = minutes * 60;
+  const platform = os.platform();
+
   shutdownTimer = setTimeout(() => {
-    // Windows 系统关机命令
-    exec('shutdown /s /t 0', (error, stdout, stderr) => {
+    let shutdownCommand;
+
+    if (platform === 'win32') {
+      // Windows 系统关机命令
+      shutdownCommand = 'shutdown /s /t 0';
+    } else if (platform === 'darwin') {
+      // macOS 系统关机命令
+      shutdownCommand = 'osascript -e \'tell app "System Events" to shut down\'';
+    } else {
+      // Linux 系统关机命令
+      shutdownCommand = 'shutdown -h now';
+    }
+
+    exec(shutdownCommand, (error, stdout, stderr) => {
       if (error) {
         console.error(`执行错误: ${error}`);
         return;
@@ -234,19 +248,36 @@ function cancelShutdown() {
     shutdownTimer = null;
   }
 
-  // 取消系统关机命令
-  exec('shutdown /a', (error, stdout, stderr) => {
-    if (error) {
-      // 如果错误是"没有正在进行的关机操作"或包含错误码1116，则忽略
-      if (error.message.includes('1116') || error.message.includes('没有正在进行的关机操作') || error.message.includes('No shutdown in progress')) {
-        console.log('没有正在进行的关机操作');
+  const platform = os.platform();
+
+  // Windows 系统取消关机命令
+  if (platform === 'win32') {
+    exec('shutdown /a', (error, stdout, stderr) => {
+      if (error) {
+        // 如果错误是"没有正在进行的关机操作"或包含错误码1116，则忽略
+        if (error.message.includes('1116') || error.message.includes('没有正在进行的关机操作') || error.message.includes('No shutdown in progress')) {
+          console.log('没有正在进行的关机操作');
+          return;
+        }
+        console.error(`取消关机错误: ${error}`);
         return;
       }
-      console.error(`取消关机错误: ${error}`);
-      return;
-    }
-    console.log(`取消关机成功`);
-  });
+      console.log(`取消关机成功`);
+    });
+  } else if (platform === 'darwin') {
+    // macOS 系统：清除定时器即可，因为 macOS 的 osascript 是立即执行的
+    // 如果是使用 shutdown 命令安排的关机，可以通过 `sudo killall shutdown` 取消
+    console.log('macOS 关机已取消');
+  } else {
+    // Linux 系统取消关机命令
+    exec('shutdown -c', (error, stdout, stderr) => {
+      if (error) {
+        console.error(`取消关机错误: ${error}`);
+        return;
+      }
+      console.log(`取消关机成功`);
+    });
+  }
 }
 
 // IPC 通信
